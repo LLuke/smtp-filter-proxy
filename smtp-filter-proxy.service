@@ -1,0 +1,51 @@
+# systemd unit file for smtp-filter-proxy
+# Install to: /etc/systemd/system/smtp-filter-proxy.service
+# Then: systemctl daemon-reload && systemctl enable --now smtp-filter-proxy
+
+[Unit]
+Description=SMTP Filter Proxy
+Documentation=file:/opt/smtp-filter-proxy/README.md
+After=network.target
+
+[Service]
+Type=simple
+User=smtp-proxy
+Group=smtp-proxy
+
+WorkingDirectory=/opt/smtp-filter-proxy
+ExecStart=/opt/smtp-filter-proxy/.venv/bin/smtp-filter-proxy /opt/smtp-filter-proxy/config.toml
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=10s
+
+# Logging: redirect stdout/stderr to the journal
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=smtp-filter-proxy
+
+# --- Security hardening ---
+# Prevent the process from gaining new privileges via setuid/setgid.
+NoNewPrivileges=yes
+
+# Give the service a private /tmp, invisible to other services.
+PrivateTmp=yes
+
+# Make / read-only except for explicitly allowed paths below.
+ProtectSystem=strict
+
+# Deny access to /home and /root.
+ProtectHome=yes
+
+# Only the working directory needs to be writable (logs + maildir).
+ReadWritePaths=/opt/smtp-filter-proxy
+
+# Drop all ambient capabilities (none needed for port > 1024).
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+# Restrict syscall surface to what a typical network service needs.
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

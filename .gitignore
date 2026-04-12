@@ -1,0 +1,20 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# extensions
+*.a
+*.so
+*.so.*
+*.dll
+*.lib
+*.dylib
+
+# log files
+logs/
+*.jsonl
+
+# exported session files
+session-*.*

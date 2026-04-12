@@ -1,0 +1,22 @@
+[project]
+name = "smtp-filter-proxy"
+version = "0.1.0"
+description = "A filtering SMTP proxy with dual audit logging and Maildir storage"
+requires-python = ">=3.14"
+dependencies = [
+    "aiosmtpd>=1.4.6",
+    "aiosmtplib>=5.1.0",
+]
+
+[project.scripts]
+smtp-filter-proxy = "smtp_filter_proxy.main:cli_main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]
+

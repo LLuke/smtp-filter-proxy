@@ -1,0 +1,78 @@
+[server]
+listen_address = "127.0.0.1"
+listen_port = 2025
+maildir_path = "./my_maildir"
+# Log 1: Every connection attempt at DATA time
+log_received = "received.jsonl"
+# Log 2: Final processing outcome
+log_processed = "processed.jsonl"
+# Set to false to store and filter without actually relaying (safe for testing)
+delivery_enabled = false
+# FQDN embedded in the Received header (RFC 3848)
+mta_hostname = "mail.example.com"
+# High-entropy secret used as the HMAC key for authenticated identity tokens.
+# Generate with: python -c "import secrets; print(secrets.token_hex(32))"
+server_secret = "replace-with-a-random-hex-string-at-least-32-chars"
+
+# ---------------------------------------------------------------------------
+# Local SMTP authentication
+#
+# These credentials are for SMTP clients connecting TO this proxy.
+# They are completely independent of [downstream] credentials.
+#
+# Generate a password hash:
+#   uv run smtp-filter-proxy --hash-password
+#
+# Three modes:
+#   required = true   — all clients must authenticate (AUTH PLAIN) before sending.
+#   required = false  — auth is optional; clients that do authenticate are accepted,
+#                       and unauthenticated clients are also allowed through.
+#                       (Omit or leave [auth.users] empty to disable auth entirely.)
+#
+# In both modes, each message receives a Received header (RFC 3848):
+#   with ESMTPA id u.<µs>.<counter>.<hmac12>   — authenticated sessions
+#   with ESMTP  id a.<µs>.<counter>            — unauthenticated sessions
+# The header is stripped before relaying to the downstream MX.
+#
+# Security: AUTH credentials are transmitted in base64 without TLS.
+# Keep listen_address = "127.0.0.1" (loopback) unless a TLS terminator
+# sits in front of the proxy.
+# ---------------------------------------------------------------------------
+[auth]
+required = true
+
+[auth.users]
+# "username" = "sha256$<salt_hex>$<hash_hex>"
+# Generate with:  uv run smtp-filter-proxy --hash-password
+"my-user" = "sha256$replace_this_with_a_real_salt_hex$replace_this_with_real_hash_hex"
+
+# ---------------------------------------------------------------------------
+# Sender / recipient whitelists (apply after successful authentication)
+# ---------------------------------------------------------------------------
+[filters]
+# Whitelist entry formats:
+#   "user@example.com"           exact match (case-sensitive local part)
+#   "@example.com"               domain wildcard — any address at that domain
+#   "/regex/"                    TOML literal string: backslash is literal
+#   "/regex/"                    TOML basic string: double backslashes for \
+
+sender_whitelist = [
+    "me@example.com",
+    "@trusted-corp.com",              # all senders from trusted-corp.com
+]
+
+recipient_whitelist = [
+    "client1@gmail.com",              # exact match
+    "@work.com",                      # all addresses at work.com
+    '/^vip[0-9]+@vip\.org$/',         # regex: vip1@vip.org, vip42@vip.org, …
+]
+
+# ---------------------------------------------------------------------------
+# Downstream relay (independent of local [auth] credentials above)
+# ---------------------------------------------------------------------------
+[downstream]
+host = "smtp.your-provider.com"
+port = 465       # 465 = implicit TLS (SMTPS); use 587 for STARTTLS
+username = "your_smtp_username"
+# Protect this file: chmod 600 config.toml
+password = "your_smtp_app_password"
