@@ -51,9 +51,9 @@ listen_port    = 2025           # use a port > 1024 to avoid running as root
 maildir_path   = "./my_maildir" # all mail is saved here before filtering
 log_received   = "received.jsonl"   # pre-filter receipt log
 log_processed  = "processed.jsonl"  # post-filter outcome log
-delivery_enabled = true         # set false to store/filter without relaying
+delivery_enabled = true         # omit or set false to store/filter without relaying (default: false)
 mta_hostname   = "mail.example.com" # FQDN used in Received headers (RFC 3848)
-server_secret  = "replace-with-high-entropy-random-string"  # HMAC salt for auth IDs
+server_secret  = "replace-with-at-least-32-char-random-string"  # HMAC key for auth IDs; min 32 chars
 
 # Local SMTP auth (for clients connecting TO this proxy)
 [auth]
@@ -189,7 +189,9 @@ Exit code `1` = no match (unauthenticated session, user not in config, or
   credentials are transmitted as base64 — without TLS they are effectively
   plaintext.  Place a TLS terminator (stunnel, nginx) in front for non-loopback use.
 - Empty `[auth.users]` is rejected when `required = true`.
-- Invalid hash format is detected at startup, not at first login.
+- `server_secret` must be at least 32 characters when `[auth.users]` is configured.
+  Generate one with: `python -c "import secrets; print(secrets.token_hex(32))"`
+- Invalid hash format (and non-hex salt/hash values) are detected at startup, not at first login.
 
 ### Protecting credentials
 
@@ -255,7 +257,7 @@ uv run pytest tests/ -v
 |------|----------|
 | `tests/test_whitelist.py` | `Whitelist` class — exact, domain, regex matching; edge cases |
 | `tests/test_config.py` | `_validate_config` — ports, path traversal, regex, delivery, auth |
-| `tests/test_auth.py` | `hash_password`, `verify_password`, `ProxyAuthenticator` — PBKDF2 format, timing equalization, mechanism handling |
+| `tests/test_auth.py` | `hash_password`, `verify_password`, `ProxyAuthenticator` — SHA-256 format, timing equalization, mechanism handling |
 | `tests/test_integration.py` | Auth rejection (530/535), 11 whitelist end-to-end SMTP cases, audit-log/Maildir integrity |
 
 ---
@@ -403,6 +405,8 @@ ExecStart=authbind --deep /opt/smtp-filter-proxy/.venv/bin/smtp-filter-proxy con
 | Save-before-filter | Maildir write occurs before whitelist check; no message is lost on crash |
 | ReDoS via regex | Patterns capped at 200 chars; use `fullmatch` (anchored); keep patterns simple |
 | AUTH without TLS | Any `[auth.users]` config is rejected at startup unless `listen_address` is loopback |
+| Weak HMAC key | `server_secret` must be ≥ 32 characters when auth is configured; rejected at startup |
 | Password storage | Salted SHA-256 (16-byte random salt); constant-time comparison; never stores plaintext |
-| Timing attacks | Unknown usernames fall back to a dummy hash so PBKDF2 always runs |
+| Timing attacks | Unknown usernames fall back to a dummy SHA-256 hash so `verify_password` always runs |
 | Username enumeration | AUTH failures return identical 535 response regardless of cause |
+| Accidental live relay | `delivery_enabled` must be set explicitly; defaults to `false` if omitted |
